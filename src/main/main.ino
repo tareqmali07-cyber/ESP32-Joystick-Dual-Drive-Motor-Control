@@ -43,7 +43,7 @@ void loop() {
   int yVal = analogRead(pinVRy);
 
   // 3. DC Motor Control (X-axis)
-  // Approximately the center 2048 (dead zone between 1900 and 2200)
+  // Dead zone between 1600 and 2200 (measured center is about 1830)
   if(xVal > 2200){
     // Turn forward
     digitalWrite(dcmotor1Pin1,LOW);
@@ -63,11 +63,17 @@ void loop() {
     digitalWrite(dcmotor1Pin2,LOW);    
   }
 
-  // 4. Stepper Motor Control (Y-axis)
+  // 4. Stepper Motor Control (Y-axis), dead zone between 1600 and 2300
   if(yVal > 2300){
     myStepper.step(15); // Turn forward
   }else  if(yVal <1600){
     myStepper.step(-15); //Backward rotation
+  }else{
+    // Cut coil power when idle to prevent overheating
+    digitalWrite(18, LOW);
+    digitalWrite(13, LOW);
+    digitalWrite(19, LOW);
+    digitalWrite(12, LOW);
   }
 
 } 

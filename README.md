@@ -1,6 +1,6 @@
-# 🏎️ ESP32 Dual Motor Control with Joystick & Power Optimization
+# 🏎️ ESP32 Dual Motor Control with Joystick
 
-An embedded dual-actuator control system powered by the **ESP32 Dev Module**. The system provides real-time steering and propulsion control using a 2-axis Analog Joystick, featuring a **28BYJ-48 Stepper Motor** (via ULN2003 driver) for precision steering, a **DC Motor** (via L293D H-Bridge) for directional drive, dynamic ADC Deadzone calibration, and dedicated external power isolation to prevent brownout conditions.
+An embedded dual-actuator control system powered by the **ESP32 Dev Module**. The system provides real-time steering and propulsion control using a 2-axis Analog Joystick, featuring a **28BYJ-48 Stepper Motor** (via ULN2003 driver) for precision steering, a **DC Motor** (via L293D H-Bridge) for directional drive, a joystick dead zone, and a separate motor supply to help prevent ESP32 brownouts.
 
 ## 🎬 Project Demo
 
@@ -11,10 +11,10 @@ An embedded dual-actuator control system powered by the **ESP32 Dev Module**. Th
 ## 📌 Features
 
 * **Multi-Actuator Dual Driver Setup**: Concurrent control of a Stepper Motor (Steering) using ULN2003 and a DC Motor (Propulsion) using L293D.
-* **Calibrated ADC & Dynamic Deadzone Handling**: Custom non-linear thresholding to eliminate analog floating noise and prevent unwanted motor creeping around center offset values (`~1830` X-axis / `~1908` Y-axis).
-* **Power Isolation & Brownout Prevention**: Dedicated 5V DC external bench power integration with shared ground reference (`Common GND`) to isolate inductive motor current spikes from logic circuitry.
-* **Coil Power Saving Mode**: Automatically de-energizes Stepper Motor coils (`GPIO LOW`) during idle states to reduce thermal generation and power draw.
-* **Hardware Emergency Stop**: Integrated tactile switch interrupt for immediate full-actuator shutdown.
+* **Joystick Dead Zone**: Fixed thresholds stop the motors from creeping around the measured center values (`~1830` X-axis / `~1908` Y-axis).
+* **Separate Motor Supply**: The motors use an external 5V supply that shares a common ground with the ESP32, so motor current does not come from the board.
+* **Coil Power Saving**: The stepper coils are switched off when the joystick is centered, which reduces heat and power draw.
+* **Stop Button**: While the joystick button is held, the DC motor stops and the stepper coils are switched off. The button is checked once per loop.
 
 ---
 
@@ -36,33 +36,35 @@ An embedded dual-actuator control system powered by the **ESP32 Dev Module**. Th
 ## 🔌 Circuit Pinout Connections
 
 ### **1. 2-Axis Joystick Module**
-* **VCC** $\rightarrow$ ESP32 **`3.3V`** *(Regulated Logic Line)*
-* **GND** $\rightarrow$ ESP32 **`GND`**
-* **VRx (X-Axis)** $\rightarrow$ ESP32 **`GPIO 34`** *(Analog Input)*
-* **VRy (Y-Axis)** $\rightarrow$ ESP32 **`GPIO 35`** *(Analog Input)*
-* **SW (Switch)** $\rightarrow$ ESP32 **`GPIO 32`** *(Internal Pull-Up enabled)*
+* **VCC** → ESP32 **`3.3V`** *(Regulated Logic Line)*
+* **GND** → ESP32 **`GND`**
+* **VRx (X-Axis)** → ESP32 **`GPIO 34`** *(Analog Input)*
+* **VRy (Y-Axis)** → ESP32 **`GPIO 35`** *(Analog Input)*
+* **SW (Switch)** → ESP32 **`GPIO 32`** *(Internal Pull-Up enabled)*
 
 ### **2. Stepper Motor Driver (ULN2003)**
-* **IN1** $\rightarrow$ ESP32 **`GPIO 18`**
-* **IN2** $\rightarrow$ ESP32 **`GPIO 19`**
-* **IN3** $\rightarrow$ ESP32 **`GPIO 13`**
-* **IN4** $\rightarrow$ ESP32 **`GPIO 12`**
-* **VCC (+)** $\rightarrow$ External Power Supply **`+5V`**
-* **GND (-)** $\rightarrow$ External Power Supply **`GND`** & ESP32 **`GND`** *(Common Ground)*
+* **IN1** → ESP32 **`GPIO 18`**
+* **IN2** → ESP32 **`GPIO 19`**
+* **IN3** → ESP32 **`GPIO 13`**
+* **IN4** → ESP32 **`GPIO 12`**
+* **VCC (+)** → External Power Supply **`+5V`**
+* **GND (-)** → External Power Supply **`GND`** & ESP32 **`GND`** *(Common Ground)*
 
 ### **3. DC Motor Driver (L293D IC)**
-* **Pin 1 (Enable 1,2)** $\rightarrow$ ESP32 **`GPIO 14`** *(PWM Speed Control)*
-* **Pin 2 (Input 1)** $\rightarrow$ ESP32 **`GPIO 27`**
-* **Pin 7 (Input 2)** $\rightarrow$ ESP32 **`GPIO 26`**
-* **Pin 3 (Output 1)** $\rightarrow$ DC Motor Terminal A
-* **Pin 6 (Output 2)** $\rightarrow$ DC Motor Terminal B
-* **Pin 16 (VCC1 Logic)** $\rightarrow$ ESP32 **`3.3V` / `5V`**
-* **Pin 8 (VCC2 Motor)** $\rightarrow$ External Power Supply **`+5V`**
-* **Pins 4, 5, 12, 13 (GND)** $\rightarrow$ Common **`GND`**
+* **Pin 1 (Enable 1,2)** → ESP32 **`GPIO 14`** *(PWM Speed Control)*
+* **Pin 2 (Input 1)** → ESP32 **`GPIO 27`**
+* **Pin 7 (Input 2)** → ESP32 **`GPIO 26`**
+* **Pin 3 (Output 1)** → DC Motor Terminal A
+* **Pin 6 (Output 2)** → DC Motor Terminal B
+* **Pin 16 (VCC1 Logic)** → **`5V`** *(the L293D logic supply is specified from 4.5V)*
+* **Pin 8 (VCC2 Motor)** → External Power Supply **`+5V`**
+* **Pins 4, 5, 12, 13 (GND)** → Common **`GND`**
 
 ---
  
 ## 📐 Circuit Diagrams & Setup
+
+> The wiring diagrams are illustrations. If a diagram and the pinout list differ, follow the pinout list and the code.
 
 | 2D Schematic Diagram | 2D Circuit View | Real Hardware Setup |
 | :---: | :---: | :---: |
@@ -79,7 +81,8 @@ ESP32 Joystick Dual Drive Motor Control/
 ├── .gitignore
 ├── README.md
 ├── src/
-│   └── main.ino
+│   └── main/
+│       └── main.ino
 └── schematics/
     ├── circuit_diagram.png
     ├── circuit_image.png
@@ -99,96 +102,13 @@ ESP32 Joystick Dual Drive Motor Control/
 
 3. **Upload Code**:
 * Connect your ESP32 board to your computer via USB cable.
-* Open `src/main.ino` in Arduino IDE.
+* Open `src/main/main.ino` in Arduino IDE.
 * Select **ESP32 Dev Module** under `Tools > Board > ESP32 Arduino`.
 * Select your corresponding COM Port under `Tools > Port`.
 * Click the **Upload** button (or press `Ctrl + U`).
+
 ---
 
-## 💻 Source Code (`src/main.ino`)
+## 💻 Source Code
 
-C++
-```cpp 
-#include <Stepper.h>
-
-// Joystick pin mappings
-const int pinVRx = 34; // X-axis (DC Motor)
-const int pinVRy = 35; // Y-axis (Stepper Motor)
-const int pinSW  = 32; // Emergency stop switch
-
-// DC Motor pins (L293D)
-const int dcmotor1Pin1 = 27; 
-const int dcmotor1Pin2 = 26; 
-const int dcenable1Pin = 14; 
-
-// Stepper Motor settings (28BYJ-48)
-const int STEPS_PER_REV = 2048; 
-Stepper myStepper(STEPS_PER_REV, 18, 13, 19, 12);
-
-void stopAllMotors();
-
-void setup() {
-  myStepper.setSpeed(15);
-
-  pinMode(pinSW, INPUT_PULLUP);
-  pinMode(dcmotor1Pin1, OUTPUT);
-  pinMode(dcmotor1Pin2, OUTPUT);
-  pinMode(dcenable1Pin, OUTPUT);
-}
-
-void loop() {
-  // Emergency stop check
-  if (digitalRead(pinSW) == LOW) {
-    stopAllMotors();
-    return;
-  }
-
-  int xVal = analogRead(pinVRx);
-  int yVal = analogRead(pinVRy);
-
-  // DC Motor Control (X-Axis)
-  if (xVal > 2200) {
-    digitalWrite(dcmotor1Pin1, LOW);
-    digitalWrite(dcmotor1Pin2, HIGH);
-    int speed = map(xVal, 2201, 4095, 50, 255);
-    analogWrite(dcenable1Pin, speed);
-  } 
-  else if (xVal < 1500) {
-    digitalWrite(dcmotor1Pin1, HIGH);
-    digitalWrite(dcmotor1Pin2, LOW);
-    int speed = map(xVal, 1499, 0, 50, 255);
-    analogWrite(dcenable1Pin, speed);
-  } 
-  else {
-    analogWrite(dcenable1Pin, 0);
-    digitalWrite(dcmotor1Pin1, LOW);
-    digitalWrite(dcmotor1Pin2, LOW);    
-  }
-
-  // Stepper Motor Control (Y-Axis)
-  if (yVal > 2300) {
-    myStepper.step(15);
-  } 
-  else if (yVal < 1600) {
-    myStepper.step(-15);
-  } 
-  else {
-    // Cut coil power to prevent overheating when idle
-    digitalWrite(18, LOW);
-    digitalWrite(13, LOW);
-    digitalWrite(19, LOW);
-    digitalWrite(12, LOW);
-  }
-}
-
-void stopAllMotors() {
-  analogWrite(dcenable1Pin, 0);
-  digitalWrite(dcmotor1Pin1, LOW);
-  digitalWrite(dcmotor1Pin2, LOW);
-
-  digitalWrite(18, LOW);
-  digitalWrite(13, LOW);
-  digitalWrite(19, LOW);
-  digitalWrite(12, LOW);
-}
-```
+The full sketch is in [`src/main/main.ino`](src/main/main.ino).
